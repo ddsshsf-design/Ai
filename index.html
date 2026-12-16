@@ -1,0 +1,108 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TEAHACK v3.0 — Multi-user LLM Gateway</title>
+<style>
+:root{color-scheme:dark;--bg:#050807;--panel:#0a120e;--line:#174b2b;--green:#55ff8a;--muted:#8aa995;--bright:#c2ffd2;--glow:#22ff77}
+*{box-sizing:border-box}
+body{font:15px ui-monospace,SFMono-Regular,Consolas,monospace;margin:0;background:var(--bg);color:var(--bright);display:flex;flex-direction:column;height:100dvh;isolation:isolate}
+#matrix{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.48}
+header,.toolbar,details,#log,form{position:relative;z-index:1}\nheader{padding:14px 16px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--panel) 90%,transparent);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{color:var(--green);font-weight:800;letter-spacing:.12em;text-shadow:0 0 16px var(--glow)}
+.status{color:var(--muted);font-size:12px}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--panel) 86%,transparent);backdrop-filter:blur(5px)}
+#log{flex:1;overflow:auto;padding:14px;max-width:1000px;width:100%;margin:0 auto}
+.m{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--green);margin:10px 0;background:linear-gradient(110deg,color-mix(in srgb,var(--panel) 96%,transparent),color-mix(in srgb,var(--bg) 94%,transparent));backdrop-filter:blur(3px);border-radius:3px;box-shadow:0 0 18px #00ff6610}
+.u{border-left-color:#61c7ff;background:#0a141b;color:#d9f2ff}
+small{color:var(--muted);display:block;margin-top:8px;font-size:11px}
+form{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line);background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(5px)}
+select,textarea,button{font:inherit;background:var(--panel);color:var(--bright);border:1px solid var(--line);border-radius:3px;padding:10px;outline:none}
+select:focus,textarea:focus,button:focus{border-color:var(--green);box-shadow:0 0 0 2px #55ff8a22}
+select{max-width:55vw}textarea{flex:1;resize:vertical;min-width:0}
+button{cursor:pointer;color:var(--green);font-weight:700;letter-spacing:.04em}
+button:hover{background:#102619;border-color:var(--green);box-shadow:0 0 16px var(--glow)}
+button:disabled{opacity:.5;cursor:wait}
+#new{padding:8px 12px}
+details{padding:8px 12px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--panel) 86%,transparent);backdrop-filter:blur(5px)}
+summary{cursor:pointer;color:var(--green)}
+#n{width:100%;margin-top:8px}
+.custom-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px 0}
+.custom-grid label{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:12px}
+.custom-grid input{font:inherit;width:100%;min-width:0;background:var(--bg);color:var(--bright);border:1px solid var(--line);padding:10px;border-radius:4px}
+@media(max-width:600px){header{align-items:flex-start;flex-direction:column}.toolbar{align-items:stretch}select{max-width:100%;width:100%}form{align-items:stretch}form button{padding-inline:14px}}
+#auth-screen{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:18px;background:rgba(2,7,4,.94);backdrop-filter:blur(12px)}
+#auth-screen[hidden],#auth-screen [hidden]{display:none!important}.auth-card{width:min(440px,100%);max-height:92dvh;overflow:auto;background:#08120c;border:1px solid var(--green);box-shadow:0 0 36px #00ff6630;padding:22px;border-radius:8px}
+.auth-card h2{color:var(--green);margin:0 0 8px;letter-spacing:.1em}.auth-card p{color:var(--muted);font-size:12px;line-height:1.6}
+.auth-card input{display:block;width:100%;margin:8px 0;padding:12px;background:#030806;color:var(--bright);border:1px solid var(--line);border-radius:4px;font:inherit}
+.auth-card button{width:100%;margin:5px 0}.auth-provider{background:#0b1a11}.auth-error{color:#ff8b8b;min-height:20px;font-size:12px}.auth-links{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}.auth-links button{width:auto;border:0;background:transparent;text-decoration:underline;font-size:12px}
+</style>
+<canvas id="matrix" aria-hidden="true"></canvas>
+<section id="auth-screen"><div class="auth-card"><h2>TEAHACK ACCESS</h2><p>Public registration · Private user workspace · Hosted on the owner's phone</p>
+<div id="oauth-buttons"></div><div style="border-top:1px solid var(--line);margin:12px 0"></div>
+<form id="auth-form" style="display:block;padding:0;border:0;background:none"><input id="auth-name" autocomplete="name" placeholder="Display name (registration only)" maxlength="80"><input id="auth-email" type="email" autocomplete="email" placeholder="Email address" required><input id="auth-password" type="password" autocomplete="current-password" placeholder="Password (12+ characters for registration)" required><button id="auth-submit" type="submit">SIGN IN</button></form>
+<div id="auth-error" class="auth-error" role="status"></div><div class="auth-links"><button id="auth-toggle" type="button">Create account</button><button id="auth-help" type="button">Email registration needs verification</button></div>
+<p>By continuing, use only an account you control. Keep provider credentials and server links private.</p></div></section>
+<header><div class="brand" id="brand">TEAHACK v3.0</div><div class="status" id="status">● PHONE-HOSTED GATEWAY / STARTING</div><div class="status" id="auth-user"></div></header><div class="toolbar">
+<select id="model" aria-label="Model"></select>
+<button id="music" type="button">♫ MUSIC: OFF</button><label class="status" for="volume">VOL</label><input id="volume" aria-label="Music volume" type="range" min="0" max="100" value="18" style="width:90px">
+<button id="health" type="button">CHECK SERVER</button><button id="restart" type="button">RESTART SERVER</button><button id="new">NEW SESSION</button><button id="signout" type="button">SIGN OUT</button>
+</div>
+<details><summary>▸ SAVED NOTES — CONTEXT SHARED WITH PROVIDERS</summary><textarea id="n" rows="6" style="width:95%"></textarea><button id="save">Save notes</button></details>
+<div id="log"></div>
+<form id="f"><textarea id="t" rows="2" placeholder="Enter a message or command..."></textarea><button id="b">SEND ↗</button></form>
+<script>
+const $=id=>document.getElementById(id);
+// Matrix-only falling binary background.
+(()=>{
+  const canvas=$('matrix'),ctx=canvas.getContext('2d',{alpha:true});if(!ctx)return;
+  let w=0,h=0,dpr=1,drops=[],raf=0;
+  function resize(){dpr=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);drops=Array.from({length:Math.ceil(w/17)},()=>Math.random()*h/16);}
+  function draw(){ctx.fillStyle='rgba(5,8,7,.13)';ctx.fillRect(0,0,w,h);ctx.fillStyle='#39ff78';ctx.font='13px monospace';
+    for(let i=0;i<drops.length;i++){const y=drops[i]*16;ctx.globalAlpha=.35+Math.random()*.55;ctx.fillText(Math.random()>.5?'0':'1',i*17,y);if(y>h&&Math.random()>.975)drops[i]=0;else drops[i]+=.65+Math.random()*1.25;}
+    ctx.globalAlpha=1;raf=requestAnimationFrame(draw);}
+  resize();addEventListener('resize',resize,{passive:true});if(!matchMedia('(prefers-reduced-motion: reduce)').matches)draw();
+  addEventListener('pagehide',()=>cancelAnimationFrame(raf),{once:true});
+})();
+// Original synthesized ambient cyber tones; no external music files or copyrighted tracks.
+let audio=null, musicOn=false, musicNodes=[], musicMaster=null;
+function stopMusic(){musicNodes.forEach(n=>{try{n.stop()}catch(e){}});musicNodes=[];if(audio){audio.close();audio=null;}musicMaster=null;musicOn=false;$('music').textContent='♫ MUSIC: OFF';}
+$('music').onclick=async()=>{if(musicOn){stopMusic();return;}
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC){$('status').textContent='AUDIO NOT SUPPORTED';return;}
+  audio=new AC();await audio.resume();const master=audio.createGain();musicMaster=master;master.gain.value=Number($('volume').value)/100*.10;master.connect(audio.destination);
+  [110,164.81,220].forEach((freq,i)=>{const osc=audio.createOscillator(),gain=audio.createGain();osc.type=i===1?'triangle':'sine';osc.frequency.value=freq;gain.gain.value=i===0?.34:.17;osc.connect(gain);gain.connect(master);osc.start();musicNodes.push(osc);});
+  musicNodes.push({stop:()=>master.disconnect()});musicOn=true;$('music').textContent='♫ MUSIC: ON';};
+$('volume').oninput=()=>{if(musicMaster)musicMaster.gain.setTargetAtTime(Number($('volume').value)/100*.10,audio.currentTime,.08);};
+let chatStorageKey='chat:guest';let history=[];try{history=JSON.parse(localStorage.getItem(chatStorageKey))||[]}catch(e){}
+const keep=()=>{try{localStorage.setItem(chatStorageKey,JSON.stringify(history))}catch(e){}};
+const saveNotes=()=>fetch('/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({notes:$('n').value})});
+fetch('/notes').then(r=>r.json()).then(j=>$('n').value=j.notes);
+$('save').onclick=saveNotes;
+$('model').onchange=()=>{if(currentUser){try{localStorage.setItem('model:'+currentUser.id,$('model').value)}catch(e){}}};
+$('new').onclick=()=>{history=[];keep();$('log').textContent=''};
+async function checkServer(){try{const r=await fetch('/health',{cache:'no-store'});const j=await r.json();$('status').textContent=j.ok?'● SERVER ONLINE / LOCAL':'● SERVER ISSUE';return j.ok;}catch(e){$('status').textContent='● SERVER UNREACHABLE';return false;}}
+$('health').onclick=checkServer;checkServer();
+$('restart').onclick=async()=>{if(!confirm('Restart the local gateway now? The page will reconnect automatically.'))return;try{await fetch('/admin/restart',{method:'POST'});$('status').textContent='● RESTARTING...';setTimeout(()=>location.reload(),1800);}catch(e){$('status').textContent='● RESTART REQUEST SENT';setTimeout(()=>location.reload(),1800);}};
+function add(text,cls){const d=document.createElement('div');d.className='m '+cls;d.textContent=text;$('log').append(d);$('log').scrollTop=1e9;return d}
+history.forEach(m=>add(m.content,m.role==='user'?'u':''));
+fetch('/v1/models').then(r=>r.json()).then(j=>j.data.forEach(m=>$('model').add(new Option(m.id,m.id))));
+$('f').onsubmit=async e=>{
+  e.preventDefault();const text=$('t').value.trim();if(!text)return;
+  $('t').value='';$('b').disabled=true;add(text,'u');history.push({role:'user',content:text});
+  const box=add('...','');
+  try{
+    const r=await fetch('/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model:$('model').value,messages:[{role:'system',content:'Notes from earlier work, possibly by other AI models:\\n'+$('n').value.slice(-6000)},...history]})});
+    const j=await r.json();if(!r.ok)throw new Error(j.error.message||JSON.stringify(j.error));
+    const answer=j.choices[0].message.content||'(empty answer)';
+    box.textContent=answer;const s=document.createElement('small');s.textContent=r.headers.get('X-Provider');box.append(s);
+    history.push({role:'assistant',content:answer});keep();
+    const short=t=>t.replace(/\\s+/g,' ').slice(0,200);
+    $('n').value+='- You asked: '+short(text)+' | '+r.headers.get('X-Provider')+' answered: '+short(answer)+'\\n';await saveNotes();
+  }catch(err){box.textContent='Error: '+err.message;history.pop()}
+  $('b').disabled=false;
+};
+// Real account flow: OAuth buttons appear only when their credentials are configured.
+let currentUser=null, authMode='login';
+function authMessage(message){$('auth-error').textContent=message||'';}
+function showAuth(){ $('auth-screen').hidden=false; }
+function hideAuth(){ $('auth-screen').hidden=true; }
+function loadPrivateWorkspace(user){
+  currentUser=user
